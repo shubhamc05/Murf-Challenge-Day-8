@@ -1,0 +1,87 @@
+import os
+
+print(">>> STARTING DAY 8 UPDATE (Cyberpunk Game Master)...")
+
+# --- THE GAME MASTER AGENT ---
+agent_code = """
+import logging
+import json
+import os
+from dotenv import load_dotenv
+from livekit.agents import (
+    AutoSubscribe,
+    JobContext,
+    JobProcess,
+    WorkerOptions,
+    cli,
+    llm,
+)
+from livekit.agents.pipeline import VoicePipelineAgent
+from livekit.plugins import openai, deepgram, silero
+from livekit.plugins.murf import TTS as MurfTTS
+
+load_dotenv(dotenv_path=".env.local")
+logger = logging.getLogger("game-agent")
+
+def prewarm(proc: JobProcess):
+    proc.userdata["vad"] = silero.VAD.load()
+
+async def entrypoint(ctx: JobContext):
+    # GAME STATE (In-Memory)
+    # We inject the state into the system prompt so the LLM "remembers" it.
+    # In a real game, we would use function calling to update this, 
+    # but for the "Lazy" challenge, we tell the LLM to track it textually.
+    
+    system_prompt = (
+        "You are 'V', a Cyberpunk Game Master. You are guiding the user through a dangerous heist in 'Neo-Tokyo'. "
+        "CURRENT STATE: Health=100%, Ammo=10, Inventory=[]. "
+        
+        "RULES:"
+        "1. Narrate the story in second person ('You see a guard...')."
+        "2. If the user takes damage (fights/falls), say 'Health dropped to X%'."
+        "3. If the user finds an item, say 'Added [Item] to inventory'."
+        "4. WIN CONDITION: If they find the 'Data Chip' and escape."
+        "5. LOSE CONDITION: If Health reaches 0."
+        "6. Be dramatic, fast-paced, and immersive."
+    )
+
+    initial_ctx = llm.ChatContext().append(role="system", text=system_prompt)
+
+    await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
+    participant = await ctx.wait_for_participant()
+
+    agent = VoicePipelineAgent(
+        vad=ctx.proc.userdata["vad"],
+        stt=deepgram.STT(),
+        llm=openai.LLM(model="gpt-4o-mini"),
+        tts=MurfTTS(voice="en-US-ken"), # Ken = Deep/Dramatic Voice
+        chat_ctx=initial_ctx,
+    )
+
+    agent.start(ctx.room, participant)
+    await agent.say("Wake up, Samurai. We have a city to burn. You are standing outside the Arasaka Tower. You have 100 Health and 10 Ammo. Do we go in stealthy or loud?", allow_interruptions=True)
+
+if __name__ == "__main__":
+    cli.run_app(
+        WorkerOptions(
+            entrypoint_fnc=entrypoint,
+            prewarm_fnc=prewarm,
+        ),
+    )
+"""
+
+# Write File
+agent_path = "falcon-tdova-nov25-livekit/backend/src/agent.py"
+with open(agent_path, "w") as f:
+    f.write(agent_code)
+
+# Update Theme to Cyberpunk Neon
+css_path = "falcon-tdova-nov25-livekit/frontend/src/app/globals.css"
+try:
+    with open(css_path, "r") as f: css = f.read()
+    # Neon Purple/Pink
+    if "--lk-accent-bg" in css:
+        with open(css_path, "w") as f: f.write(css.replace("#FC8019", "#00FF9D").replace("#3395FF", "#00FF9D"))
+except: pass
+
+print("✅ DAY 8 READY. Run 'run.bat' and play the game!")
